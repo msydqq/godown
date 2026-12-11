@@ -19,6 +19,8 @@ import {
   type DashboardStats,
   type Item,
 } from "@/lib/types";
+import { ImageLightbox } from "./ImageLightbox";
+import { ItemThumbnail } from "./ItemThumbnail";
 import { QrCodeModal } from "./QrCodeModal";
 
 const EMPLOYEE_NAME_KEY = "godown_employee_name";
@@ -46,6 +48,10 @@ export function EmployeeClaimView({
   const [errorMsg, setErrorMsg] = useState("");
   const [toast, setToast] = useState("");
   const [qrOpen, setQrOpen] = useState(false);
+  const [previewImage, setPreviewImage] = useState<{
+    src: string;
+    alt: string;
+  } | null>(null);
 
   useEffect(() => {
     const saved = window.localStorage.getItem(EMPLOYEE_NAME_KEY);
@@ -262,9 +268,14 @@ export function EmployeeClaimView({
                   <div>
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-3">
-                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-2xl">
-                          {item.emoji || "📦"}
-                        </span>
+                        <ItemThumbnail
+                          src={item.imageUrl}
+                          alt={item.name}
+                          size="lg"
+                          onPreview={(src, alt) =>
+                            setPreviewImage({ src, alt })
+                          }
+                        />
                         <div>
                           <h2 className="font-semibold text-slate-900">
                             {item.name}
@@ -339,7 +350,12 @@ export function EmployeeClaimView({
           <div className="w-full max-w-md rounded-t-3xl bg-white p-6 shadow-xl sm:rounded-2xl">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <span className="text-2xl">{selectedItem.emoji}</span>
+                <ItemThumbnail
+                  src={selectedItem.imageUrl}
+                  alt={selectedItem.name}
+                  size="md"
+                  onPreview={(src, alt) => setPreviewImage({ src, alt })}
+                />
                 <div>
                   <h3 className="font-bold text-slate-900">
                     {selectedItem.name}
@@ -471,6 +487,12 @@ export function EmployeeClaimView({
       )}
 
       <QrCodeModal open={qrOpen} onClose={() => setQrOpen(false)} />
+
+      <ImageLightbox
+        src={previewImage?.src ?? null}
+        alt={previewImage?.alt ?? ""}
+        onClose={() => setPreviewImage(null)}
+      />
     </div>
   );
 }

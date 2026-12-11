@@ -26,7 +26,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       unit?: string;
       minStock?: number;
       location?: string;
-      emoji?: string;
+      imageUrl?: string;
     };
 
     const name = body.name?.trim() || "";
@@ -44,13 +44,22 @@ export async function PATCH(request: Request, context: RouteContext) {
       return NextResponse.json({ error: "预警值不能为负数" }, { status: 400 });
     }
 
+    const imageUrl = body.imageUrl?.trim() || "";
+    if (
+      imageUrl &&
+      !imageUrl.startsWith("/api/uploads/") &&
+      !/^https?:\/\//i.test(imageUrl)
+    ) {
+      return NextResponse.json({ error: "图片地址格式无效" }, { status: 400 });
+    }
+
     const updated = updateItem(itemId, {
       name,
       category,
       unit: body.unit?.trim() || "个",
       minStock,
       location: body.location?.trim() || "",
-      emoji: body.emoji?.trim() || "📦",
+      imageUrl,
     });
 
     if (!updated) {

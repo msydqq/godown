@@ -24,7 +24,7 @@ export interface Item {
   stock: number;
   minStock: number;
   location: string;
-  emoji: string;
+  imageUrl: string;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;

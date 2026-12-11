@@ -13,11 +13,12 @@ build/
 .env.local
 .env.*.local
 
-# Local SQLite database & runtime secrets
+# Local SQLite database, uploads & runtime secrets
 data/*.db
 data/*.db-shm
 data/*.db-wal
 data/.session-secret
+data/uploads/
 
 # Logs & OS files
 npm-debug.log*

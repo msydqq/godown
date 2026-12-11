@@ -11,7 +11,7 @@ export async function sendLowStockAlert(item: Item): Promise<void> {
   const statusText = item.stock === 0 ? "已缺货" : "库存偏低";
   const content = [
     `【办公室物资${statusText}提醒】`,
-    `物品：${item.emoji} ${item.name}（${item.category}）`,
+    `物品：${item.name}（${item.category}）`,
     `当前库存：${item.stock} ${item.unit}（预警线：${item.minStock} ${item.unit}）`,
     item.location ? `位置：${item.location}` : null,
     `请行政同事及时安排补货。`,

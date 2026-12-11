@@ -22,7 +22,7 @@ interface ItemRow {
   stock: number;
   min_stock: number;
   location: string;
-  emoji: string;
+  image_url: string | null;
   is_active: number;
   created_at: string;
   updated_at: string;
@@ -76,7 +76,7 @@ function mapItem(row: ItemRow): Item {
     stock: row.stock,
     minStock: row.min_stock,
     location: row.location,
-    emoji: row.emoji,
+    imageUrl: row.image_url || "",
     isActive: row.is_active === 1,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -129,7 +129,7 @@ function initSchema(db: DatabaseSync): void {
       stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
       min_stock INTEGER NOT NULL DEFAULT 5 CHECK (min_stock >= 0),
       location TEXT NOT NULL DEFAULT '',
-      emoji TEXT NOT NULL DEFAULT '📦',
+      image_url TEXT NOT NULL DEFAULT '',
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
@@ -153,6 +153,14 @@ function initSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_records_created_at ON records(created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_records_item_id ON records(item_id);
   `);
+
+  // 自动兼容旧版数据库：补齐 image_url 字段
+  const columns = db.prepare("PRAGMA table_info(items)").all() as Array<{
+    name: string;
+  }>;
+  if (!columns.some((col) => col.name === "image_url")) {
+    db.exec("ALTER TABLE items ADD COLUMN image_url TEXT NOT NULL DEFAULT ''");
+  }
 
   const userCount = db
     .prepare("SELECT COUNT(*) as count FROM users")
@@ -182,7 +190,6 @@ function seedInitialItems(db: DatabaseSync): void {
     stock: number;
     minStock: number;
     location: string;
-    emoji: string;
   }> = [
     {
       name: "无糖可乐 330ml",
@@ -191,7 +198,6 @@ function seedInitialItems(db: DatabaseSync): void {
       stock: 18,
       minStock: 10,
       location: "茶水间冰箱上层",
-      emoji: "🥤",
     },
     {
       name: "东方树叶茉莉花茶",
@@ -200,7 +206,6 @@ function seedInitialItems(db: DatabaseSync): void {
       stock: 6,
       minStock: 10,
       location: "茶水间冰箱中层",
-      emoji: "🍵",
     },
     {
       name: "农夫山泉矿泉水",
@@ -209,7 +214,6 @@ function seedInitialItems(db: DatabaseSync): void {
       stock: 24,
       minStock: 12,
       location: "茶水间饮水区",
-      emoji: "💧",
     },
     {
       name: "挂耳黑咖啡",
@@ -218,7 +222,6 @@ function seedInitialItems(db: DatabaseSync): void {
       stock: 30,
       minStock: 10,
       location: "茶水间咖啡角",
-      emoji: "☕",
     },
     {
       name: "每日坚果",
@@ -227,7 +230,6 @@ function seedInitialItems(db: DatabaseSync): void {
       stock: 15,
       minStock: 8,
       location: "零食架 1 层",
-      emoji: "🥜",
     },
     {
       name: "苏打饼干",
@@ -236,7 +238,6 @@ function seedInitialItems(db: DatabaseSync): void {
       stock: 3,
       minStock: 5,
       location: "零食架 2 层",
-      emoji: "🍪",
     },
     {
       name: "A4 打印纸 70g",
@@ -245,7 +246,6 @@ function seedInitialItems(db: DatabaseSync): void {
       stock: 4,
       minStock: 5,
       location: "打印区下柜",
-      emoji: "📄",
     },
     {
       name: "黑色中性笔 0.5mm",
@@ -254,7 +254,6 @@ function seedInitialItems(db: DatabaseSync): void {
       stock: 22,
       minStock: 10,
       location: "行政文具柜 A 格",
-      emoji: "🖊️",
     },
     {
       name: "便利贴 76×76mm",
@@ -263,7 +262,6 @@ function seedInitialItems(db: DatabaseSync): void {
       stock: 12,
       minStock: 5,
       location: "行政文具柜 B 格",
-      emoji: "📝",
     },
     {
       name: "抽纸（3层）",
@@ -272,13 +270,12 @@ function seedInitialItems(db: DatabaseSync): void {
       stock: 14,
       minStock: 8,
       location: "储物间货架",
-      emoji: "🧻",
     },
   ];
 
   const insertItem = db.prepare(
-    `INSERT INTO items (name, category, unit, stock, min_stock, location, emoji)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO items (name, category, unit, stock, min_stock, location, image_url)
+     VALUES (?, ?, ?, ?, ?, ?, '')`,
   );
   const insertRecord = db.prepare(
     `INSERT INTO records (item_id, type, delta, stock_before, stock_after, operator, note)
@@ -295,7 +292,6 @@ function seedInitialItems(db: DatabaseSync): void {
         item.stock,
         item.minStock,
         item.location,
-        item.emoji,
       );
       insertRecord.run(Number(res.lastInsertRowid), item.stock, item.stock);
     }
@@ -427,7 +423,7 @@ export function createItem(
     stock: number;
     minStock: number;
     location: string;
-    emoji: string;
+    imageUrl?: string;
     cost?: number | null;
   },
   operator: string,
@@ -435,7 +431,7 @@ export function createItem(
   return runInTransaction((db) => {
     const res = db
       .prepare(
-        `INSERT INTO items (name, category, unit, stock, min_stock, location, emoji)
+        `INSERT INTO items (name, category, unit, stock, min_stock, location, image_url)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
@@ -445,7 +441,7 @@ export function createItem(
         input.stock,
         input.minStock,
         input.location.trim(),
-        input.emoji.trim() || "📦",
+        (input.imageUrl || "").trim(),
       );
     const id = Number(res.lastInsertRowid);
     if (input.stock > 0) {
@@ -469,7 +465,7 @@ export function updateItem(
     unit: string;
     minStock: number;
     location: string;
-    emoji: string;
+    imageUrl?: string;
   },
 ): Item | null {
   const db = getDb();
@@ -480,7 +476,7 @@ export function updateItem(
 
   db.prepare(
     `UPDATE items
-     SET name = ?, category = ?, unit = ?, min_stock = ?, location = ?, emoji = ?,
+     SET name = ?, category = ?, unit = ?, min_stock = ?, location = ?, image_url = ?,
          updated_at = datetime('now', 'localtime')
      WHERE id = ?`,
   ).run(
@@ -489,7 +485,7 @@ export function updateItem(
     input.unit.trim() || "个",
     input.minStock,
     input.location.trim(),
-    input.emoji.trim() || "📦",
+    (input.imageUrl || "").trim(),
     id,
   );
 

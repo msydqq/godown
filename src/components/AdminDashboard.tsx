@@ -35,6 +35,8 @@ import {
   PasswordModal,
   StockActionModal,
 } from "./AdminModals";
+import { ImageLightbox } from "./ImageLightbox";
+import { ItemThumbnail } from "./ItemThumbnail";
 import { QrCodeModal } from "./QrCodeModal";
 
 type AdminTab = "items" | "restock" | "records";
@@ -80,6 +82,10 @@ export function AdminDashboard({
   } | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
   const [pwdOpen, setPwdOpen] = useState(false);
+  const [previewImage, setPreviewImage] = useState<{
+    src: string;
+    alt: string;
+  } | null>(null);
   const [toast, setToast] = useState("");
 
   const showToast = (msg: string) => {
@@ -437,9 +443,14 @@ export function AdminDashboard({
                       <tr key={item.id} className="hover:bg-slate-50/60">
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-2.5">
-                            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-lg">
-                              {item.emoji}
-                            </span>
+                            <ItemThumbnail
+                              src={item.imageUrl}
+                              alt={item.name}
+                              size="sm"
+                              onPreview={(src, alt) =>
+                                setPreviewImage({ src, alt })
+                              }
+                            />
                             <span className="font-semibold text-slate-900">
                               {item.name}
                             </span>
@@ -567,9 +578,14 @@ export function AdminDashboard({
                       className="flex items-center justify-between gap-4 rounded-2xl border border-amber-200 bg-white p-4 shadow-xs"
                     >
                       <div className="flex items-center gap-3">
-                        <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-2xl">
-                          {item.emoji}
-                        </span>
+                        <ItemThumbnail
+                          src={item.imageUrl}
+                          alt={item.name}
+                          size="md"
+                          onPreview={(src, alt) =>
+                            setPreviewImage({ src, alt })
+                          }
+                        />
                         <div>
                           <div className="flex items-center gap-2">
                             <h3 className="font-semibold text-slate-900">
@@ -774,6 +790,12 @@ export function AdminDashboard({
           setPwdOpen(false);
           showToast(msg);
         }}
+      />
+
+      <ImageLightbox
+        src={previewImage?.src ?? null}
+        alt={previewImage?.alt ?? ""}
+        onClose={() => setPreviewImage(null)}
       />
     </div>
   );

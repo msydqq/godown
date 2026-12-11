@@ -15,7 +15,7 @@ ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 ENV DATABASE_PATH=/app/data/inventory.db
 
-RUN mkdir -p /app/data
+RUN mkdir -p /app/data/uploads
 
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static

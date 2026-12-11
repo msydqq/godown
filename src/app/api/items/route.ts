@@ -28,7 +28,7 @@ export async function POST(request: Request) {
       stock?: number;
       minStock?: number;
       location?: string;
-      emoji?: string;
+      imageUrl?: string;
       cost?: number | null;
     };
 
@@ -65,6 +65,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "采购金额格式不正确" }, { status: 400 });
     }
 
+    const imageUrl = body.imageUrl?.trim() || "";
+    if (
+      imageUrl &&
+      !imageUrl.startsWith("/api/uploads/") &&
+      !/^https?:\/\//i.test(imageUrl)
+    ) {
+      return NextResponse.json({ error: "图片地址格式无效" }, { status: 400 });
+    }
+
     const item = createItem(
       {
         name,
@@ -73,7 +82,7 @@ export async function POST(request: Request) {
         stock,
         minStock,
         location: body.location?.trim() || "",
-        emoji: body.emoji?.trim() || "📦",
+        imageUrl,
         cost,
       },
       admin.displayName,
