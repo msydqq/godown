@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "办公室小仓库 · 办公用品与饮料库存管理",
-  description: "轻量级办公室内部办公用品、饮料与零食自助领用及库存管理系统",
+  title: "办公室小仓库 · 内部库存管理",
+  description: "面向办公室管理员的轻量级办公用品、饮料与零食内部库存管理系统",
 };
 
 export default function RootLayout({

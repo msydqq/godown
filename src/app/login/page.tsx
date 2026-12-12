@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Lock, Package } from "lucide-react";
+import { Lock, Package } from "lucide-react";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -27,7 +26,7 @@ export default function LoginPage() {
         setError(data.error || "登录失败");
         return;
       }
-      router.push("/admin");
+      router.push("/");
       router.refresh();
     } catch {
       setError("网络异常，请稍后再试");
@@ -40,14 +39,14 @@ export default function LoginPage() {
     <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 p-4">
       <div className="w-full max-w-sm rounded-3xl border border-slate-200/80 bg-white p-7 shadow-sm">
         <div className="mb-6 flex flex-col items-center text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-xs">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 text-white shadow-xs">
             <Package className="h-6 w-6" />
           </div>
           <h1 className="mt-3 text-xl font-bold text-slate-900">
-            行政管理端登录
+            办公室小仓库
           </h1>
           <p className="mt-1 text-xs text-slate-500">
-            办公室小仓库 · 物品维护 / 采购补货 / 盘点与导出
+            内部库存管理系统 · 请登录管理员账号
           </p>
         </div>
 
@@ -93,19 +92,9 @@ export default function LoginPage() {
             className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-blue-600 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
           >
             <Lock className="h-4 w-4" />
-            {loading ? "登录中..." : "登录后台"}
+            {loading ? "登录中..." : "登录系统"}
           </button>
         </form>
-
-        <div className="mt-5 border-t border-slate-100 pt-4 text-center">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-blue-600"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            返回员工自助领用页
-          </Link>
-        </div>
       </div>
     </div>
   );

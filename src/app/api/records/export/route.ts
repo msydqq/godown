@@ -3,8 +3,8 @@ import { getCurrentAdmin } from "@/lib/auth";
 import { listRecords } from "@/lib/db";
 
 const TYPE_LABEL: Record<string, string> = {
-  IN: "采购补货",
-  OUT: "员工领用",
+  IN: "采购入库",
+  OUT: "出库消耗",
   ADJUST: "盘点校准",
 };
 
@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
     "单位",
     "变动前库存",
     "变动后库存",
-    "操作人/领用人",
+    "操作人",
     "采购金额(元)",
     "备注",
     "状态",

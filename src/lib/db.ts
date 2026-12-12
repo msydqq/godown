@@ -528,7 +528,7 @@ export function changeStock(params: {
 
     if (params.type === "OUT") {
       if (params.quantity <= 0) {
-        return { ok: false, error: "领用数量必须大于 0", status: 400 };
+        return { ok: false, error: "出库数量必须大于 0", status: 400 };
       }
       if (stockBefore < params.quantity) {
         return {

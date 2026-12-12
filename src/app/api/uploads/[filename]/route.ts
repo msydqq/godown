@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { NextResponse } from "next/server";
+import { getCurrentAdmin } from "@/lib/auth";
 import { getUploadsDir } from "@/lib/uploads";
 
 const SAFE_FILENAME_RE = /^[a-f0-9]{16,32}\.(webp|jpg|png)$/;
@@ -16,6 +17,11 @@ interface RouteContext {
 }
 
 export async function GET(_request: Request, context: RouteContext) {
+  const admin = await getCurrentAdmin();
+  if (!admin) {
+    return NextResponse.json({ error: "请先登录管理员账号" }, { status: 401 });
+  }
+
   const { filename } = await context.params;
   if (!SAFE_FILENAME_RE.test(filename)) {
     return NextResponse.json({ error: "无效的文件名" }, { status: 400 });

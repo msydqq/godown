@@ -374,7 +374,7 @@ export function ItemFormModal({
 }
 
 interface StockActionModalProps {
-  mode: "IN" | "ADJUST" | null;
+  mode: "IN" | "OUT" | "ADJUST" | null;
   item: Item | null;
   onClose: () => void;
   onSuccess: (message: string) => void;
@@ -400,6 +400,9 @@ export function StockActionModal({
       const suggested = Math.max(item.minStock * 2 - item.stock, 12);
       setQuantity(String(suggested));
       setNote("采购补货");
+    } else if (mode === "OUT") {
+      setQuantity("1");
+      setNote("");
     } else {
       setQuantity(String(item.stock));
       setNote("盘点校准");
@@ -409,7 +412,10 @@ export function StockActionModal({
   if (!mode || !item) return null;
 
   const parsedQty = Math.floor(Number(quantity));
-  const diff = mode === "ADJUST" && Number.isFinite(parsedQty) ? parsedQty - item.stock : 0;
+  const diff =
+    mode === "ADJUST" && Number.isFinite(parsedQty)
+      ? parsedQty - item.stock
+      : 0;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -431,17 +437,26 @@ export function StockActionModal({
         setError(data.error || "操作失败");
         return;
       }
-      onSuccess(
+      const message =
         mode === "IN"
-          ? `已补货：${item.name} +${parsedQty} ${item.unit}`
-          : `已校准：${item.name} 库存调整为 ${parsedQty} ${item.unit}`,
-      );
+          ? `已入库：${item.name} +${parsedQty} ${item.unit}`
+          : mode === "OUT"
+            ? `已出库：${item.name} -${parsedQty} ${item.unit}`
+            : `已校准：${item.name} 库存调整为 ${parsedQty} ${item.unit}`;
+      onSuccess(message);
     } catch {
       setError("网络异常，请稍后再试");
     } finally {
       setSubmitting(false);
     }
   };
+
+  const title =
+    mode === "IN"
+      ? "采购补货入库"
+      : mode === "OUT"
+        ? "登记出库消耗"
+        : "快速盘点校准";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
@@ -450,9 +465,7 @@ export function StockActionModal({
           <div className="flex items-center gap-2.5">
             <ItemThumbnail src={item.imageUrl} alt={item.name} size="sm" />
             <div>
-              <h3 className="text-base font-bold text-slate-900">
-                {mode === "IN" ? "采购补货入库" : "快速盘点校准"}
-              </h3>
+              <h3 className="text-base font-bold text-slate-900">{title}</h3>
               <p className="mt-0.5 text-xs text-slate-500">
                 {item.name} · 当前账面库存 {item.stock} {item.unit}
               </p>
@@ -471,17 +484,42 @@ export function StockActionModal({
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-600">
               {mode === "IN"
-                ? `本次补货数量（${item.unit}）`
-                : `实际清点库存（${item.unit}）`}
+                ? `本次入库数量（${item.unit}）`
+                : mode === "OUT"
+                  ? `本次出库数量（${item.unit}，最多 ${item.stock}）`
+                  : `实际清点库存（${item.unit}）`}
             </label>
             <input
               type="number"
-              min={mode === "IN" ? 1 : 0}
+              min={mode === "ADJUST" ? 0 : 1}
+              max={mode === "OUT" ? item.stock : undefined}
               required
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}
               className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-base font-semibold text-slate-900 focus:border-blue-500 focus:outline-none"
             />
+
+            {mode === "OUT" && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {[1, 2, 3, 5, 10]
+                  .filter((n) => n <= item.stock)
+                  .map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setQuantity(String(n))}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+                        parsedQty === n
+                          ? "bg-blue-100 text-blue-700"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
+                      -{n} {item.unit}
+                    </button>
+                  ))}
+              </div>
+            )}
+
             {mode === "ADJUST" && Number.isFinite(parsedQty) && (
               <p className="mt-1.5 text-xs text-slate-500">
                 校准差额：
@@ -519,13 +557,19 @@ export function StockActionModal({
 
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-600">
-              备注
+              {mode === "OUT" ? "去向 / 备注（选填）" : "备注"}
             </label>
             <input
               type="text"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder={mode === "IN" ? "例如：京东采购" : "例如：月底盘点"}
+              placeholder={
+                mode === "IN"
+                  ? "例如：京东采购"
+                  : mode === "OUT"
+                    ? "例如：茶水间补给 / 部门领用 / 会议消耗"
+                    : "例如：月底盘点"
+              }
               className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
             />
           </div>
@@ -550,14 +594,18 @@ export function StockActionModal({
               className={`rounded-xl px-5 py-2 text-sm font-semibold text-white disabled:opacity-50 ${
                 mode === "IN"
                   ? "bg-emerald-600 hover:bg-emerald-700"
-                  : "bg-amber-600 hover:bg-amber-700"
+                  : mode === "OUT"
+                    ? "bg-blue-600 hover:bg-blue-700"
+                    : "bg-amber-600 hover:bg-amber-700"
               }`}
             >
               {submitting
                 ? "提交中..."
                 : mode === "IN"
                   ? "确认入库"
-                  : "确认校准"}
+                  : mode === "OUT"
+                    ? "确认出库"
+                    : "确认校准"}
             </button>
           </div>
         </form>

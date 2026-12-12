@@ -9,6 +9,11 @@ interface RouteContext {
 }
 
 export async function POST(request: Request, context: RouteContext) {
+  const admin = await getCurrentAdmin();
+  if (!admin) {
+    return NextResponse.json({ error: "请先登录管理员账号" }, { status: 401 });
+  }
+
   const { id } = await context.params;
   const itemId = Number(id);
   if (!Number.isInteger(itemId) || itemId <= 0) {
@@ -34,27 +39,7 @@ export async function POST(request: Request, context: RouteContext) {
       return NextResponse.json({ error: "数量格式不正确" }, { status: 400 });
     }
 
-    let operator = body.operator?.trim() || "";
-
-    if (type === "IN" || type === "ADJUST") {
-      const admin = await getCurrentAdmin();
-      if (!admin) {
-        return NextResponse.json(
-          { error: "此操作仅限管理员执行，请先登录" },
-          { status: 401 },
-        );
-      }
-      if (!operator) {
-        operator = admin.displayName;
-      }
-    } else {
-      if (!operator) {
-        return NextResponse.json(
-          { error: "请填写领用人姓名" },
-          { status: 400 },
-        );
-      }
-    }
+    const operator = body.operator?.trim() || admin.displayName;
 
     const cost =
       type === "IN" &&

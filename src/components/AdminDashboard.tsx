@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -12,15 +11,14 @@ import {
   KeyRound,
   LogOut,
   Package,
+  PackageMinus,
   PackagePlus,
   Pencil,
   Plus,
-  QrCode,
   RotateCcw,
   Scale,
   Search,
   ShoppingCart,
-  Store,
   Trash2,
 } from "lucide-react";
 import {
@@ -37,7 +35,6 @@ import {
 } from "./AdminModals";
 import { ImageLightbox } from "./ImageLightbox";
 import { ItemThumbnail } from "./ItemThumbnail";
-import { QrCodeModal } from "./QrCodeModal";
 
 type AdminTab = "items" | "restock" | "records";
 
@@ -49,8 +46,8 @@ interface AdminDashboardProps {
 }
 
 const RECORD_TYPE_META = {
-  IN: { label: "采购补货", badge: "bg-emerald-50 text-emerald-700" },
-  OUT: { label: "员工领用", badge: "bg-blue-50 text-blue-700" },
+  IN: { label: "采购入库", badge: "bg-emerald-50 text-emerald-700" },
+  OUT: { label: "出库消耗", badge: "bg-blue-50 text-blue-700" },
   ADJUST: { label: "盘点校准", badge: "bg-amber-50 text-amber-800" },
 } as const;
 
@@ -77,10 +74,9 @@ export function AdminDashboard({
   const [itemModalOpen, setItemModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<Item | null>(null);
   const [stockModal, setStockModal] = useState<{
-    mode: "IN" | "ADJUST";
+    mode: "IN" | "OUT" | "ADJUST";
     item: Item;
   } | null>(null);
-  const [qrOpen, setQrOpen] = useState(false);
   const [pwdOpen, setPwdOpen] = useState(false);
   const [previewImage, setPreviewImage] = useState<{
     src: string;
@@ -214,30 +210,15 @@ export function AdminDashboard({
             </div>
             <div>
               <h1 className="text-base font-bold text-slate-900">
-                行政库存管理台
+                办公室小仓库
               </h1>
               <p className="text-xs text-slate-500">
-                当前登录：{admin.displayName}（{admin.username}）
+                管理员：{admin.displayName}（{admin.username}）
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
-              <Store className="h-4 w-4 text-slate-500" />
-              员工领用页
-            </Link>
-            <button
-              type="button"
-              onClick={() => setQrOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
-              <QrCode className="h-4 w-4 text-slate-500" />
-              扫码贴纸
-            </button>
             <button
               type="button"
               onClick={() => setPwdOpen(true)}
@@ -296,7 +277,7 @@ export function AdminDashboard({
           </button>
 
           <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
-            <p className="text-xs text-slate-500">今日领用登记</p>
+            <p className="text-xs text-slate-500">今日出库登记</p>
             <p className="mt-1.5 text-2xl font-bold text-blue-600">
               {stats.todayOutCount}
               <span className="ml-1 text-xs font-normal text-slate-400">次</span>
@@ -501,7 +482,18 @@ export function AdminDashboard({
                               className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100"
                             >
                               <PackagePlus className="h-3.5 w-3.5" />
-                              补货
+                              入库
+                            </button>
+                            <button
+                              type="button"
+                              disabled={item.stock === 0}
+                              onClick={() =>
+                                setStockModal({ mode: "OUT", item })
+                              }
+                              className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              <PackageMinus className="h-3.5 w-3.5" />
+                              出库
                             </button>
                             <button
                               type="button"
@@ -639,15 +631,15 @@ export function AdminDashboard({
                   type="text"
                   value={recordSearch}
                   onChange={(e) => setRecordSearch(e.target.value)}
-                  placeholder="搜索物品名、领用人或备注..."
+                  placeholder="搜索物品名、操作人或备注..."
                   className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-10 pr-4 text-sm focus:border-blue-500 focus:outline-none"
                 />
               </div>
               <div className="flex gap-1.5">
                 {[
                   { key: "ALL", label: "全部流水" },
-                  { key: "OUT", label: "员工领用" },
-                  { key: "IN", label: "采购补货" },
+                  { key: "IN", label: "采购入库" },
+                  { key: "OUT", label: "出库消耗" },
                   { key: "ADJUST", label: "盘点校准" },
                 ].map((opt) => (
                   <button
@@ -675,7 +667,7 @@ export function AdminDashboard({
                     <th className="px-4 py-3 font-medium">类型</th>
                     <th className="px-4 py-3 font-medium">变动</th>
                     <th className="px-4 py-3 font-medium">变动前后</th>
-                    <th className="px-4 py-3 font-medium">操作/领用人</th>
+                    <th className="px-4 py-3 font-medium">操作人</th>
                     <th className="px-4 py-3 font-medium">金额 / 备注</th>
                     <th className="px-4 py-3 text-right font-medium">操作</th>
                   </tr>
@@ -780,8 +772,6 @@ export function AdminDashboard({
           void refreshAll();
         }}
       />
-
-      <QrCodeModal open={qrOpen} onClose={() => setQrOpen(false)} />
 
       <PasswordModal
         open={pwdOpen}

@@ -4,6 +4,11 @@ import { createItem, getDashboardStats, listItems } from "@/lib/db";
 import { CATEGORIES, type Category } from "@/lib/types";
 
 export async function GET(request: NextRequest) {
+  const admin = await getCurrentAdmin();
+  if (!admin) {
+    return NextResponse.json({ error: "请先登录管理员账号" }, { status: 401 });
+  }
+
   const { searchParams } = request.nextUrl;
   const search = searchParams.get("search") || undefined;
   const category = searchParams.get("category") || undefined;

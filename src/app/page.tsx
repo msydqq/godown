@@ -1,10 +1,26 @@
-import { EmployeeClaimView } from "@/components/EmployeeClaimView";
-import { getDashboardStats, listItems } from "@/lib/db";
+import { redirect } from "next/navigation";
+import { AdminDashboard } from "@/components/AdminDashboard";
+import { getCurrentAdmin } from "@/lib/auth";
+import { getDashboardStats, listItems, listRecords } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-export default function HomePage() {
+export default async function HomePage() {
+  const admin = await getCurrentAdmin();
+  if (!admin) {
+    redirect("/login");
+  }
+
   const items = listItems();
   const stats = getDashboardStats();
-  return <EmployeeClaimView initialItems={items} initialStats={stats} />;
+  const records = listRecords({ limit: 200 });
+
+  return (
+    <AdminDashboard
+      admin={admin}
+      initialItems={items}
+      initialStats={stats}
+      initialRecords={records}
+    />
+  );
 }
