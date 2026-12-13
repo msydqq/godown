@@ -28,6 +28,37 @@ function toDateKey(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+export type DatePreset = "all" | "today" | "7d" | "month" | "lastMonth" | "30d" | "custom";
+
+export function getDatePresetRange(preset: Exclude<DatePreset, "custom">): {
+  startDate: string;
+  endDate: string;
+} {
+  if (preset === "all") return { startDate: "", endDate: "" };
+  const now = new Date();
+  const today = toDateKey(now);
+
+  if (preset === "today") {
+    return { startDate: today, endDate: today };
+  }
+  if (preset === "7d") {
+    const start = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
+    return { startDate: toDateKey(start), endDate: today };
+  }
+  if (preset === "30d") {
+    const start = new Date(now.getTime() - 29 * 24 * 60 * 60 * 1000);
+    return { startDate: toDateKey(start), endDate: today };
+  }
+  if (preset === "month") {
+    const start = new Date(now.getFullYear(), now.getMonth(), 1);
+    return { startDate: toDateKey(start), endDate: today };
+  }
+  // lastMonth
+  const start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const end = new Date(now.getFullYear(), now.getMonth(), 0);
+  return { startDate: toDateKey(start), endDate: toDateKey(end) };
+}
+
 /** 把 "YYYY-MM-DD HH:MM:SS" 格式化为“今天 14:03 / 昨天 09:10 / 12-01 08:00 / 2025-12-01” */
 export function formatRecordTime(raw: string): string {
   const [datePart, timePart = ""] = raw.split(" ");

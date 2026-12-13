@@ -55,3 +55,40 @@ export interface DashboardStats {
   todayOutCount: number;
   monthPurchaseCost: number;
 }
+
+export interface CategoryRecordSummary {
+  category: Category;
+  inCount: number;
+  inQty: number;
+  outCount: number;
+  outQty: number;
+  adjustCount: number;
+  inCost: number;
+  totalCount: number;
+}
+
+export interface ItemRecordSummary {
+  itemId: number;
+  itemName: string;
+  itemCategory: Category;
+  itemUnit: string;
+  inCount: number;
+  inQty: number;
+  outCount: number;
+  outQty: number;
+  adjustDelta: number;
+  inCost: number;
+  totalCount: number;
+}
+
+export interface RecordSummary {
+  totalCount: number;
+  inCount: number;
+  inTotalQty: number;
+  inTotalCost: number;
+  outCount: number;
+  outTotalQty: number;
+  adjustCount: number;
+  byCategory: CategoryRecordSummary[];
+  byItem: ItemRecordSummary[];
+}

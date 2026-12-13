@@ -6,8 +6,11 @@ import {
   CATEGORIES,
   type AdminUser,
   type Category,
+  type CategoryRecordSummary,
   type DashboardStats,
   type Item,
+  type ItemRecordSummary,
+  type RecordSummary,
   type RecordType,
   type StockRecord,
 } from "./types";
@@ -602,28 +605,57 @@ export function changeStock(params: {
   });
 }
 
-export function listRecords(filters?: {
+export interface RecordQueryFilters {
   type?: string;
+  category?: string;
+  startDate?: string;
+  endDate?: string;
   search?: string;
   limit?: number;
-}): StockRecord[] {
-  const db = getDb();
-  const conditions: string[] = [];
+}
+
+const DATE_YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function buildRecordWhereClause(
+  filters?: RecordQueryFilters,
+  extraConditions: string[] = [],
+): { whereClause: string; params: SqlParam[] } {
+  const conditions: string[] = [...extraConditions];
   const params: SqlParam[] = [];
 
   if (filters?.type && filters.type !== "ALL") {
     conditions.push("r.type = ?");
     params.push(filters.type);
   }
+  if (filters?.category && filters.category !== "全部") {
+    conditions.push("i.category = ?");
+    params.push(filters.category);
+  }
+  if (filters?.startDate && DATE_YMD_RE.test(filters.startDate)) {
+    conditions.push("date(r.created_at) >= ?");
+    params.push(filters.startDate);
+  }
+  if (filters?.endDate && DATE_YMD_RE.test(filters.endDate)) {
+    conditions.push("date(r.created_at) <= ?");
+    params.push(filters.endDate);
+  }
   if (filters?.search?.trim()) {
-    conditions.push("(i.name LIKE ? OR r.operator LIKE ? OR r.note LIKE ?)");
+    conditions.push(
+      "(i.name LIKE ? OR i.category LIKE ? OR i.location LIKE ? OR r.operator LIKE ? OR r.note LIKE ?)",
+    );
     const keyword = `%${filters.search.trim()}%`;
-    params.push(keyword, keyword, keyword);
+    params.push(keyword, keyword, keyword, keyword, keyword);
   }
 
   const whereClause =
     conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-  const limit = Math.min(Math.max(filters?.limit ?? 200, 1), 1000);
+  return { whereClause, params };
+}
+
+export function listRecords(filters?: RecordQueryFilters): StockRecord[] {
+  const db = getDb();
+  const { whereClause, params } = buildRecordWhereClause(filters);
+  const limit = Math.min(Math.max(filters?.limit ?? 300, 1), 10000);
   params.push(limit);
 
   const rows = db
@@ -638,6 +670,139 @@ export function listRecords(filters?: {
     .all(...params) as unknown as RecordRow[];
 
   return rows.map(mapRecord);
+}
+
+export function getRecordSummary(filters?: RecordQueryFilters): RecordSummary {
+  const db = getDb();
+  const { whereClause, params } = buildRecordWhereClause(filters, [
+    "r.revoked = 0",
+  ]);
+
+  const totalRow = db
+    .prepare(
+      `SELECT
+        COUNT(*) AS total_count,
+        COALESCE(SUM(CASE WHEN r.type = 'IN' THEN 1 ELSE 0 END), 0) AS in_count,
+        COALESCE(SUM(CASE WHEN r.type = 'IN' THEN r.delta ELSE 0 END), 0) AS in_total_qty,
+        COALESCE(SUM(CASE WHEN r.type = 'IN' THEN COALESCE(r.cost, 0) ELSE 0 END), 0) AS in_total_cost,
+        COALESCE(SUM(CASE WHEN r.type = 'OUT' THEN 1 ELSE 0 END), 0) AS out_count,
+        COALESCE(SUM(CASE WHEN r.type = 'OUT' THEN ABS(r.delta) ELSE 0 END), 0) AS out_total_qty,
+        COALESCE(SUM(CASE WHEN r.type = 'ADJUST' THEN 1 ELSE 0 END), 0) AS adjust_count
+       FROM records r
+       JOIN items i ON i.id = r.item_id
+       ${whereClause}`,
+    )
+    .get(...params) as {
+    total_count: number;
+    in_count: number;
+    in_total_qty: number;
+    in_total_cost: number;
+    out_count: number;
+    out_total_qty: number;
+    adjust_count: number;
+  };
+
+  const categoryRows = db
+    .prepare(
+      `SELECT
+        i.category AS category,
+        COUNT(*) AS total_count,
+        COALESCE(SUM(CASE WHEN r.type = 'IN' THEN 1 ELSE 0 END), 0) AS in_count,
+        COALESCE(SUM(CASE WHEN r.type = 'IN' THEN r.delta ELSE 0 END), 0) AS in_qty,
+        COALESCE(SUM(CASE WHEN r.type = 'OUT' THEN 1 ELSE 0 END), 0) AS out_count,
+        COALESCE(SUM(CASE WHEN r.type = 'OUT' THEN ABS(r.delta) ELSE 0 END), 0) AS out_qty,
+        COALESCE(SUM(CASE WHEN r.type = 'ADJUST' THEN 1 ELSE 0 END), 0) AS adjust_count,
+        COALESCE(SUM(CASE WHEN r.type = 'IN' THEN COALESCE(r.cost, 0) ELSE 0 END), 0) AS in_cost
+       FROM records r
+       JOIN items i ON i.id = r.item_id
+       ${whereClause}
+       GROUP BY i.category
+       ORDER BY (in_qty + out_qty) DESC, total_count DESC`,
+    )
+    .all(...params) as Array<{
+    category: string;
+    total_count: number;
+    in_count: number;
+    in_qty: number;
+    out_count: number;
+    out_qty: number;
+    adjust_count: number;
+    in_cost: number;
+  }>;
+
+  const itemRows = db
+    .prepare(
+      `SELECT
+        i.id AS item_id,
+        i.name AS item_name,
+        i.category AS item_category,
+        i.unit AS item_unit,
+        COUNT(*) AS total_count,
+        COALESCE(SUM(CASE WHEN r.type = 'IN' THEN 1 ELSE 0 END), 0) AS in_count,
+        COALESCE(SUM(CASE WHEN r.type = 'IN' THEN r.delta ELSE 0 END), 0) AS in_qty,
+        COALESCE(SUM(CASE WHEN r.type = 'OUT' THEN 1 ELSE 0 END), 0) AS out_count,
+        COALESCE(SUM(CASE WHEN r.type = 'OUT' THEN ABS(r.delta) ELSE 0 END), 0) AS out_qty,
+        COALESCE(SUM(CASE WHEN r.type = 'ADJUST' THEN r.delta ELSE 0 END), 0) AS adjust_delta,
+        COALESCE(SUM(CASE WHEN r.type = 'IN' THEN COALESCE(r.cost, 0) ELSE 0 END), 0) AS in_cost
+       FROM records r
+       JOIN items i ON i.id = r.item_id
+       ${whereClause}
+       GROUP BY i.id
+       ORDER BY (out_qty + in_qty) DESC, total_count DESC`,
+    )
+    .all(...params) as Array<{
+    item_id: number;
+    item_name: string;
+    item_category: string;
+    item_unit: string;
+    total_count: number;
+    in_count: number;
+    in_qty: number;
+    out_count: number;
+    out_qty: number;
+    adjust_delta: number;
+    in_cost: number;
+  }>;
+
+  const normalizeCat = (raw: string): Category =>
+    (CATEGORIES as readonly string[]).includes(raw) ? (raw as Category) : "其他";
+
+  const byCategory: CategoryRecordSummary[] = categoryRows.map((row) => ({
+    category: normalizeCat(row.category),
+    inCount: row.in_count,
+    inQty: row.in_qty,
+    outCount: row.out_count,
+    outQty: row.out_qty,
+    adjustCount: row.adjust_count,
+    inCost: Number(row.in_cost || 0),
+    totalCount: row.total_count,
+  }));
+
+  const byItem: ItemRecordSummary[] = itemRows.map((row) => ({
+    itemId: row.item_id,
+    itemName: row.item_name,
+    itemCategory: normalizeCat(row.item_category),
+    itemUnit: row.item_unit,
+    inCount: row.in_count,
+    inQty: row.in_qty,
+    outCount: row.out_count,
+    outQty: row.out_qty,
+    adjustDelta: row.adjust_delta,
+    inCost: Number(row.in_cost || 0),
+    totalCount: row.total_count,
+  }));
+
+  return {
+    totalCount: totalRow.total_count,
+    inCount: totalRow.in_count,
+    inTotalQty: totalRow.in_total_qty,
+    inTotalCost: Number(totalRow.in_total_cost || 0),
+    outCount: totalRow.out_count,
+    outTotalQty: totalRow.out_total_qty,
+    adjustCount: totalRow.adjust_count,
+    byCategory,
+    byItem,
+  };
 }
 
 export function revokeRecord(

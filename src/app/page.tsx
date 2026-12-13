@@ -1,7 +1,12 @@
 import { redirect } from "next/navigation";
 import { AdminDashboard } from "@/components/AdminDashboard";
 import { getCurrentAdmin } from "@/lib/auth";
-import { getDashboardStats, listItems, listRecords } from "@/lib/db";
+import {
+  getDashboardStats,
+  getRecordSummary,
+  listItems,
+  listRecords,
+} from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +18,8 @@ export default async function HomePage() {
 
   const items = listItems();
   const stats = getDashboardStats();
-  const records = listRecords({ limit: 200 });
+  const records = listRecords({ limit: 300 });
+  const recordSummary = getRecordSummary();
 
   return (
     <AdminDashboard
@@ -21,6 +27,7 @@ export default async function HomePage() {
       initialItems={items}
       initialStats={stats}
       initialRecords={records}
+      initialRecordSummary={recordSummary}
     />
   );
 }
