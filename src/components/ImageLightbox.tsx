@@ -12,11 +12,15 @@ interface ImageLightboxProps {
 export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
   useEffect(() => {
     if (!src) return;
+    // 捕获阶段拦截 Esc：只关闭大图，不连带关闭下层弹窗
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [src, onClose]);
 
   if (!src) return null;

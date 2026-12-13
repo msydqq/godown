@@ -1,15 +1,40 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Loader2, Trash2, Upload, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Eye,
+  EyeOff,
+  Loader2,
+  Minus,
+  Plus,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { formatBytes, processSquareImage } from "@/lib/image-client";
-import { CATEGORIES, type Category, type Item } from "@/lib/types";
+import { suggestRestockQty } from "@/lib/stock";
+import { CATEGORIES, type Category, type Item, type StockRecord } from "@/lib/types";
 import { ImageLightbox } from "./ImageLightbox";
 import { ItemThumbnail } from "./ItemThumbnail";
+import { Modal, btnSecondary, inputClass } from "./ui";
+
+const UNIT_PRESETS = ["瓶", "罐", "包", "盒", "支", "箱", "袋", "本"];
+
+const NOTE_PRESETS = {
+  IN: ["京东采购", "线上采购", "超市采购", "日常补货"],
+  OUT: ["茶水间补给", "部门领用", "会议接待", "日常消耗"],
+  ADJUST: ["月底盘点", "日常核对", "损耗核销"],
+} as const;
+
+/* ------------------------------------------------------------------ */
+/* ItemFormModal（新增 / 编辑物品，支持拖拽 & Ctrl+V 粘贴图片）         */
+/* ------------------------------------------------------------------ */
 
 interface ItemFormModalProps {
   open: boolean;
   editingItem: Item | null;
+  existingLocations: string[];
   onClose: () => void;
   onSaved: (message: string) => void;
 }
@@ -17,6 +42,7 @@ interface ItemFormModalProps {
 export function ItemFormModal({
   open,
   editingItem,
+  existingLocations,
   onClose,
   onSaved,
 }: ItemFormModalProps) {
@@ -28,18 +54,21 @@ export function ItemFormModal({
   const [location, setLocation] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [uploadHint, setUploadHint] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
   const [cost, setCost] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setError("");
     setUploadHint("");
     setPreviewOpen(false);
+    setDragging(false);
     if (editingItem) {
       setName(editingItem.name);
       setCategory(editingItem.category);
@@ -58,16 +87,11 @@ export function ItemFormModal({
       setLocation("");
       setImageUrl("");
       setCost("");
+      setTimeout(() => nameInputRef.current?.focus(), 60);
     }
   }, [open, editingItem]);
 
-  if (!open) return null;
-
-  const handleImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-
+  const uploadFile = useCallback(async (file: File) => {
     setError("");
     setUploadHint("");
     setUploading(true);
@@ -95,11 +119,45 @@ export function ItemFormModal({
     } finally {
       setUploading(false);
     }
+  }, []);
+
+  // 弹窗打开时支持直接 Ctrl+V 粘贴剪贴板图片
+  useEffect(() => {
+    if (!open) return;
+    const handlePaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith("image/")) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            void uploadFile(file);
+          }
+          break;
+        }
+      }
+    };
+    window.addEventListener("paste", handlePaste);
+    return () => window.removeEventListener("paste", handlePaste);
+  }, [open, uploadFile]);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (file) void uploadFile(file);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) void uploadFile(file);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (uploading) return;
+    if (uploading || submitting) return;
     setError("");
     setSubmitting(true);
     try {
@@ -135,7 +193,7 @@ export function ItemFormModal({
         setError(data.error || "保存失败");
         return;
       }
-      onSaved(editingItem ? `已更新物品：${name}` : `已新增物品：${name}`);
+      onSaved(editingItem ? `已更新物品：${name.trim()}` : `已新增物品：${name.trim()}`);
     } catch {
       setError("网络异常，请稍后再试");
     } finally {
@@ -143,28 +201,61 @@ export function ItemFormModal({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-base font-bold text-slate-900">
-            {editingItem ? "编辑物品资料" : "新增办公室物品"}
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
+  const formId = "item-form";
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+  return (
+    <>
+      <Modal
+        open={open}
+        onClose={onClose}
+        size="lg"
+        closeDisabled={submitting || uploading}
+        title={editingItem ? "编辑物品资料" : "新增办公室物品"}
+        subtitle={
+          editingItem
+            ? `修改「${editingItem.name}」的基础信息（库存请通过入库/出库/校准调整）`
+            : "支持上传、拖拽或 Ctrl+V 粘贴商品图片，自动裁切优化"
+        }
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={submitting || uploading}
+              className={btnSecondary}
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              form={formId}
+              disabled={submitting || uploading}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-5 py-2 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50"
+            >
+              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              {submitting ? "保存中..." : "保存"}
+            </button>
+          </>
+        }
+      >
+        <form id={formId} onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="mb-1.5 block text-xs font-medium text-slate-600">
               物品图片（自动居中裁切为正方形并压缩优化）
             </label>
-            <div className="flex items-center gap-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={handleDrop}
+              className={`flex items-center gap-3.5 rounded-2xl border-2 border-dashed p-3 transition ${
+                dragging
+                  ? "border-blue-500 bg-blue-50/70"
+                  : "border-slate-200 bg-slate-50/70"
+              }`}
+            >
               <ItemThumbnail
                 src={imageUrl}
                 alt={name || "物品预览"}
@@ -178,14 +269,14 @@ export function ItemFormModal({
                     ref={fileInputRef}
                     type="file"
                     accept="image/*"
-                    onChange={handleImageSelect}
+                    onChange={handleFileChange}
                     className="hidden"
                   />
                   <button
                     type="button"
                     disabled={uploading}
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
                   >
                     {uploading ? (
                       <>
@@ -195,7 +286,7 @@ export function ItemFormModal({
                     ) : (
                       <>
                         <Upload className="h-3.5 w-3.5 text-blue-600" />
-                        {imageUrl ? "更换图片" : "上传图片"}
+                        {imageUrl ? "更换图片" : "选择图片"}
                       </>
                     )}
                   </button>
@@ -207,7 +298,7 @@ export function ItemFormModal({
                         setImageUrl("");
                         setUploadHint("");
                       }}
-                      className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                      className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium text-rose-600 transition hover:bg-rose-50"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       移除
@@ -221,7 +312,7 @@ export function ItemFormModal({
                   </p>
                 ) : (
                   <p className="text-[11px] text-slate-400">
-                    支持 JPG / PNG / WebP，点击左侧缩略图可查看大图
+                    支持拖拽图片到此处或直接 Ctrl+V 粘贴，点击缩略图可查看大图
                   </p>
                 )}
               </div>
@@ -234,12 +325,13 @@ export function ItemFormModal({
                 物品名称 <span className="text-rose-500">*</span>
               </label>
               <input
+                ref={nameInputRef}
                 type="text"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="如：无糖雪碧 330ml"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                className={inputClass}
               />
             </div>
 
@@ -250,7 +342,7 @@ export function ItemFormModal({
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as Category)}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                className={inputClass}
               >
                 {CATEGORIES.map((c) => (
                   <option key={c} value={c}>
@@ -261,49 +353,69 @@ export function ItemFormModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">
-                计量单位
-              </label>
-              <input
-                type="text"
-                required
-                value={unit}
-                onChange={(e) => setUnit(e.target.value)}
-                placeholder="瓶/箱/包/支"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
-              />
-            </div>
-
-            {!editingItem && (
+          <div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600">
-                  初始库存
+                  计量单位 <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={unit}
+                  onChange={(e) => setUnit(e.target.value)}
+                  placeholder="瓶/箱/包/支"
+                  className={inputClass}
+                />
+              </div>
+
+              {!editingItem && (
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">
+                    初始库存
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    required
+                    value={stock}
+                    onChange={(e) => setStock(e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  低库存预警线
                 </label>
                 <input
                   type="number"
                   min={0}
                   required
-                  value={stock}
-                  onChange={(e) => setStock(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                  value={minStock}
+                  onChange={(e) => setMinStock(e.target.value)}
+                  className={inputClass}
                 />
               </div>
-            )}
+            </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">
-                低库存预警线
-              </label>
-              <input
-                type="number"
-                min={0}
-                required
-                value={minStock}
-                onChange={(e) => setMinStock(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
-              />
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] text-slate-400">常用单位：</span>
+              {UNIT_PRESETS.map((u) => (
+                <button
+                  key={u}
+                  type="button"
+                  onClick={() => setUnit(u)}
+                  className={`rounded-lg px-2 py-0.5 text-xs transition ${
+                    unit === u
+                      ? "bg-blue-100 font-medium text-blue-700"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  {u}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -314,11 +426,19 @@ export function ItemFormModal({
               </label>
               <input
                 type="text"
+                list="godown-locations-list"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
                 placeholder="如：茶水间冰箱上层"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                className={inputClass}
               />
+              {existingLocations.length > 0 && (
+                <datalist id="godown-locations-list">
+                  {existingLocations.map((loc) => (
+                    <option key={loc} value={loc} />
+                  ))}
+                </datalist>
+              )}
             </div>
 
             {!editingItem && (
@@ -332,8 +452,8 @@ export function ItemFormModal({
                   step="0.01"
                   value={cost}
                   onChange={(e) => setCost(e.target.value)}
-                  placeholder="例如：48.5"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                  placeholder="例如：48.50"
+                  className={inputClass}
                 />
               </div>
             )}
@@ -344,40 +464,27 @@ export function ItemFormModal({
               {error}
             </p>
           )}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
-            >
-              取消
-            </button>
-            <button
-              type="submit"
-              disabled={submitting || uploading}
-              className="rounded-xl bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-              {submitting ? "保存中..." : "保存"}
-            </button>
-          </div>
         </form>
-      </div>
+      </Modal>
 
       <ImageLightbox
         src={previewOpen && imageUrl ? imageUrl : null}
         alt={name || "物品图片"}
         onClose={() => setPreviewOpen(false)}
       />
-    </div>
+    </>
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* StockActionModal（入库 / 出库 / 校准：带步进器、实时预览与校验）     */
+/* ------------------------------------------------------------------ */
 
 interface StockActionModalProps {
   mode: "IN" | "OUT" | "ADJUST" | null;
   item: Item | null;
   onClose: () => void;
-  onSuccess: (message: string) => void;
+  onSuccess: (payload: { message: string; record?: StockRecord }) => void;
 }
 
 export function StockActionModal({
@@ -391,15 +498,15 @@ export function StockActionModal({
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const qtyInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!mode || !item) return;
     setError("");
     setCost("");
     if (mode === "IN") {
-      const suggested = Math.max(item.minStock * 2 - item.stock, 12);
-      setQuantity(String(suggested));
-      setNote("采购补货");
+      setQuantity(String(suggestRestockQty(item)));
+      setNote("日常补货");
     } else if (mode === "OUT") {
       setQuantity("1");
       setNote("");
@@ -407,18 +514,63 @@ export function StockActionModal({
       setQuantity(String(item.stock));
       setNote("盘点校准");
     }
+    setTimeout(() => {
+      qtyInputRef.current?.focus();
+      qtyInputRef.current?.select();
+    }, 60);
   }, [mode, item]);
 
-  if (!mode || !item) return null;
+  const parsedQty = quantity.trim() === "" ? Number.NaN : Math.floor(Number(quantity));
+  const validNum = Number.isFinite(parsedQty);
 
-  const parsedQty = Math.floor(Number(quantity));
-  const diff =
-    mode === "ADJUST" && Number.isFinite(parsedQty)
-      ? parsedQty - item.stock
-      : 0;
+  const stockAfter =
+    !item || !mode || !validNum
+      ? null
+      : mode === "IN"
+        ? item.stock + parsedQty
+        : mode === "OUT"
+          ? item.stock - parsedQty
+          : parsedQty;
+
+  const delta =
+    !item || stockAfter === null ? 0 : stockAfter - item.stock;
+
+  const validationHint = (() => {
+    if (!item || !mode) return null;
+    if (!validNum) return "请输入有效的整数数量";
+    if (mode === "IN" && parsedQty <= 0) return "入库数量需大于 0";
+    if (mode === "OUT" && parsedQty <= 0) return "出库数量需大于 0";
+    if (mode === "OUT" && parsedQty > item.stock) {
+      return `超出当前库存（最多可出库 ${item.stock} ${item.unit}）`;
+    }
+    if (mode === "ADJUST" && parsedQty < 0) return "库存不能为负数";
+    if (mode === "ADJUST" && parsedQty === item.stock) return "与当前账面库存一致，无需校准";
+    return null;
+  })();
+
+  const parsedCost = cost.trim() ? Number(cost) : null;
+  const unitPrice =
+    mode === "IN" &&
+    parsedCost !== null &&
+    Number.isFinite(parsedCost) &&
+    parsedCost > 0 &&
+    validNum &&
+    parsedQty > 0
+      ? parsedCost / parsedQty
+      : null;
+
+  const adjustStep = (step: number) => {
+    if (!item || !mode) return;
+    const base = validNum ? parsedQty : 0;
+    const min = mode === "ADJUST" ? 0 : 1;
+    const max = mode === "OUT" ? item.stock : 999999;
+    const next = Math.min(max, Math.max(min, base + step));
+    setQuantity(String(next));
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!mode || !item || validationHint || submitting) return;
     setError("");
     setSubmitting(true);
     try {
@@ -432,7 +584,10 @@ export function StockActionModal({
           note: note.trim(),
         }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as {
+        record?: StockRecord;
+        error?: string;
+      };
       if (!res.ok) {
         setError(data.error || "操作失败");
         return;
@@ -443,7 +598,7 @@ export function StockActionModal({
           : mode === "OUT"
             ? `已出库：${item.name} -${parsedQty} ${item.unit}`
             : `已校准：${item.name} 库存调整为 ${parsedQty} ${item.unit}`;
-      onSuccess(message);
+      onSuccess({ message, record: data.record });
     } catch {
       setError("网络异常，请稍后再试");
     } finally {
@@ -458,106 +613,264 @@ export function StockActionModal({
         ? "登记出库消耗"
         : "快速盘点校准";
 
+  const formId = "stock-action-form";
+  const willBeLow =
+    item && stockAfter !== null && stockAfter >= 0 && stockAfter <= item.minStock;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-        <div className="mb-4 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <ItemThumbnail src={item.imageUrl} alt={item.name} size="sm" />
-            <div>
-              <h3 className="text-base font-bold text-slate-900">{title}</h3>
-              <p className="mt-0.5 text-xs text-slate-500">
-                {item.name} · 当前账面库存 {item.stock} {item.unit}
-              </p>
-            </div>
-          </div>
+    <Modal
+      open={!!mode && !!item}
+      onClose={onClose}
+      size="md"
+      closeDisabled={submitting}
+      title={title}
+      subtitle={
+        item
+          ? `${item.name} · 当前账面 ${item.stock} ${item.unit}（预警线 ${item.minStock}）`
+          : undefined
+      }
+      icon={
+        item ? <ItemThumbnail src={item.imageUrl} alt={item.name} size="sm" /> : undefined
+      }
+      footer={
+        <>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+            disabled={submitting}
+            className={btnSecondary}
           >
-            <X className="h-5 w-5" />
+            取消
           </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
+          <button
+            type="submit"
+            form={formId}
+            disabled={submitting || !!validationHint}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-5 py-2 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${
+              mode === "IN"
+                ? "bg-emerald-600 hover:bg-emerald-700"
+                : mode === "OUT"
+                  ? "bg-blue-600 hover:bg-blue-700"
+                  : "bg-amber-600 hover:bg-amber-700"
+            }`}
+          >
+            {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+            {submitting
+              ? "提交中..."
+              : mode === "IN"
+                ? "确认入库"
+                : mode === "OUT"
+                  ? "确认出库"
+                  : "确认校准"}
+          </button>
+        </>
+      }
+    >
+      {item && mode && (
+        <form id={formId} onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
+            <label className="mb-1.5 block text-xs font-medium text-slate-600">
               {mode === "IN"
                 ? `本次入库数量（${item.unit}）`
                 : mode === "OUT"
-                  ? `本次出库数量（${item.unit}，最多 ${item.stock}）`
+                  ? `本次出库数量（${item.unit}，当前可用 ${item.stock}）`
                   : `实际清点库存（${item.unit}）`}
             </label>
-            <input
-              type="number"
-              min={mode === "ADJUST" ? 0 : 1}
-              max={mode === "OUT" ? item.stock : undefined}
-              required
-              value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-base font-semibold text-slate-900 focus:border-blue-500 focus:outline-none"
-            />
 
-            {mode === "OUT" && (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {[1, 2, 3, 5, 10]
-                  .filter((n) => n <= item.stock)
-                  .map((n) => (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => adjustStep(-1)}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 active:scale-95"
+                aria-label="减少 1"
+              >
+                <Minus className="h-4 w-4" />
+              </button>
+              <input
+                ref={qtyInputRef}
+                type="number"
+                min={mode === "ADJUST" ? 0 : 1}
+                max={mode === "OUT" ? item.stock : undefined}
+                required
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+                className="h-11 w-full rounded-xl border border-slate-200 bg-white text-center text-lg font-bold tabular-nums text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15"
+              />
+              <button
+                type="button"
+                onClick={() => adjustStep(1)}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 active:scale-95"
+                aria-label="增加 1"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* 快捷数量按钮 */}
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {mode === "OUT" && (
+                <>
+                  {[1, 2, 3, 5, 10]
+                    .filter((n) => n <= item.stock)
+                    .map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setQuantity(String(n))}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                          parsedQty === n
+                            ? "bg-blue-100 text-blue-700"
+                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                        }`}
+                      >
+                        -{n} {item.unit}
+                      </button>
+                    ))}
+                  {item.stock > 1 && item.stock <= 50 && ![1, 2, 3, 5, 10].includes(item.stock) && (
+                    <button
+                      type="button"
+                      onClick={() => setQuantity(String(item.stock))}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                        parsedQty === item.stock
+                          ? "bg-rose-100 text-rose-700"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
+                      全部出库 ({item.stock})
+                    </button>
+                  )}
+                </>
+              )}
+
+              {mode === "IN" && (
+                <>
+                  {[6, 12, 24, 30].map((n) => (
                     <button
                       key={n}
                       type="button"
                       onClick={() => setQuantity(String(n))}
-                      className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+                      className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
                         parsedQty === n
-                          ? "bg-blue-100 text-blue-700"
+                          ? "bg-emerald-100 text-emerald-700"
                           : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                       }`}
                     >
-                      -{n} {item.unit}
+                      +{n} {item.unit}
                     </button>
                   ))}
-              </div>
-            )}
+                  {item.stock <= item.minStock && (
+                    <button
+                      type="button"
+                      onClick={() => setQuantity(String(suggestRestockQty(item)))}
+                      className="rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800 transition hover:bg-amber-100"
+                    >
+                      按建议 +{suggestRestockQty(item)}
+                    </button>
+                  )}
+                </>
+              )}
 
-            {mode === "ADJUST" && Number.isFinite(parsedQty) && (
-              <p className="mt-1.5 text-xs text-slate-500">
-                校准差额：
+              {mode === "ADJUST" && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setQuantity("0")}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                      parsedQty === 0
+                        ? "bg-rose-100 text-rose-700"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    清零 (0)
+                  </button>
+                  {[-5, -2, 2, 5].map((offset) => {
+                    const target = item.stock + offset;
+                    if (target < 0) return null;
+                    return (
+                      <button
+                        key={offset}
+                        type="button"
+                        onClick={() => setQuantity(String(target))}
+                        className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-200"
+                      >
+                        {offset > 0 ? `+${offset}` : offset}（→ {target}）
+                      </button>
+                    );
+                  })}
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* 实时库存变化预览条 */}
+          {stockAfter !== null && !validationHint ? (
+            <div
+              className={`rounded-xl border px-3.5 py-2.5 text-xs ${
+                willBeLow
+                  ? "border-amber-200 bg-amber-50/70 text-amber-900"
+                  : "border-slate-200/80 bg-slate-50 text-slate-700"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-medium">
+                  <span className="tabular-nums text-slate-500">
+                    {item.stock} {item.unit}
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
+                  <span className="text-sm font-bold tabular-nums text-slate-900">
+                    {stockAfter} {item.unit}
+                  </span>
+                </div>
                 <span
-                  className={`font-semibold ${
-                    diff > 0
-                      ? "text-emerald-600"
-                      : diff < 0
-                        ? "text-rose-600"
-                        : "text-slate-500"
+                  className={`font-semibold tabular-nums ${
+                    delta > 0 ? "text-emerald-600" : "text-rose-600"
                   }`}
                 >
-                  {diff > 0 ? `+${diff}` : diff} {item.unit}
+                  {delta > 0 ? `+${delta}` : delta} {item.unit}
                 </span>
-              </p>
-            )}
-          </div>
+              </div>
+              {willBeLow && (
+                <p className="mt-1 flex items-center gap-1 text-[11px] text-amber-800">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  {stockAfter === 0
+                    ? "操作后该物品将变为缺货状态，并进入待补货清单"
+                    : `操作后低于预警线（${item.minStock} ${item.unit}），将进入待补货清单`}
+                </p>
+              )}
+            </div>
+          ) : validationHint ? (
+            <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+              {validationHint}
+            </p>
+          ) : null}
 
           {mode === "IN" && (
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">
-                本次采购总金额（元，选填，方便统计月度开销）
-              </label>
+              <div className="mb-1 flex items-center justify-between">
+                <label className="text-xs font-medium text-slate-600">
+                  本次采购总金额（元，选填）
+                </label>
+                {unitPrice !== null && (
+                  <span className="text-[11px] font-medium text-emerald-700">
+                    约 ¥{unitPrice.toFixed(2)} / {item.unit}
+                  </span>
+                )}
+              </div>
               <input
                 type="number"
                 min={0}
                 step="0.01"
                 value={cost}
                 onChange={(e) => setCost(e.target.value)}
-                placeholder="例如：68.00"
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                placeholder="例如：68.00（用于统计本月采购开销）"
+                className={inputClass}
               />
             </div>
           )}
 
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-600">
-              {mode === "OUT" ? "去向 / 备注（选填）" : "备注"}
+              {mode === "OUT" ? "去向 / 备注（选填）" : "备注（选填）"}
             </label>
             <input
               type="text"
@@ -570,8 +883,24 @@ export function StockActionModal({
                     ? "例如：茶水间补给 / 部门领用 / 会议消耗"
                     : "例如：月底盘点"
               }
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
+              className={inputClass}
             />
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {NOTE_PRESETS[mode].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setNote(preset)}
+                  className={`rounded-lg px-2 py-0.5 text-[11px] transition ${
+                    note === preset
+                      ? "bg-slate-800 text-white"
+                      : "bg-slate-100 text-slate-500 hover:bg-slate-200 hover:text-slate-700"
+                  }`}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
           </div>
 
           {error && (
@@ -579,40 +908,15 @@ export function StockActionModal({
               {error}
             </p>
           )}
-
-          <div className="flex justify-end gap-2 pt-1">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
-            >
-              取消
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className={`rounded-xl px-5 py-2 text-sm font-semibold text-white disabled:opacity-50 ${
-                mode === "IN"
-                  ? "bg-emerald-600 hover:bg-emerald-700"
-                  : mode === "OUT"
-                    ? "bg-blue-600 hover:bg-blue-700"
-                    : "bg-amber-600 hover:bg-amber-700"
-              }`}
-            >
-              {submitting
-                ? "提交中..."
-                : mode === "IN"
-                  ? "确认入库"
-                  : mode === "OUT"
-                    ? "确认出库"
-                    : "确认校准"}
-            </button>
-          </div>
         </form>
-      </div>
-    </div>
+      )}
+    </Modal>
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* PasswordModal（修改密码，支持显隐切换）                             */
+/* ------------------------------------------------------------------ */
 
 interface PasswordModalProps {
   open: boolean;
@@ -628,6 +932,7 @@ export function PasswordModal({
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPwd, setShowPwd] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -636,11 +941,13 @@ export function PasswordModal({
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
+      setShowPwd(false);
       setError("");
     }
   }, [open]);
 
-  if (!open) return null;
+  const mismatch =
+    confirmPassword.length > 0 && newPassword !== confirmPassword;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -669,84 +976,102 @@ export function PasswordModal({
     }
   };
 
+  const formId = "password-form";
+  const inputType = showPwd ? "text" : "password";
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-base font-bold text-slate-900">修改管理员密码</h3>
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="sm"
+      closeDisabled={submitting}
+      title="修改管理员密码"
+      subtitle="修改后下次登录生效"
+      footer={
+        <>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+            disabled={submitting}
+            className={btnSecondary}
           >
-            <X className="h-5 w-5" />
+            取消
           </button>
+          <button
+            type="submit"
+            form={formId}
+            disabled={submitting || mismatch}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50"
+          >
+            {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+            {submitting ? "保存中..." : "确认修改"}
+          </button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={handleSubmit} className="space-y-3.5">
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-600">
+            当前密码
+          </label>
+          <input
+            type={inputType}
+            required
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            className={inputClass}
+          />
         </div>
-
-        <form onSubmit={handleSubmit} className="space-y-3.5">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
-              当前密码
-            </label>
-            <input
-              type="password"
-              required
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
-              新密码（至少 6 位）
-            </label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
-              确认新密码
-            </label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
-            />
-          </div>
-
-          {error && (
-            <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
-              {error}
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-600">
+            新密码（至少 6 位）
+          </label>
+          <input
+            type={inputType}
+            required
+            minLength={6}
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            className={inputClass}
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-600">
+            确认新密码
+          </label>
+          <input
+            type={inputType}
+            required
+            minLength={6}
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            className={inputClass}
+          />
+          {mismatch && (
+            <p className="mt-1 text-[11px] font-medium text-rose-600">
+              两次输入的新密码不一致
             </p>
           )}
+        </div>
 
-          <div className="flex justify-end gap-2 pt-1">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
-            >
-              取消
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-              {submitting ? "保存中..." : "确认修改"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <button
+          type="button"
+          onClick={() => setShowPwd((v) => !v)}
+          className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-800"
+        >
+          {showPwd ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+          {showPwd ? "隐藏密码" : "显示密码"}
+        </button>
+
+        {error && (
+          <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
+            {error}
+          </p>
+        )}
+      </form>
+    </Modal>
   );
 }
