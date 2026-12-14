@@ -455,14 +455,16 @@ export function RecordsPanel({
                 <table className="w-full text-left text-sm">
                   <thead className="border-b-2 border-slate-200 bg-slate-50 text-xs text-slate-500">
                     <tr>
-                      <th className="px-4 py-3 font-semibold">时间</th>
+                      <th className="whitespace-nowrap px-4 py-3 font-semibold">时间</th>
                       <th className="px-4 py-3 font-semibold">物品 / 分类</th>
-                      <th className="px-4 py-3 font-semibold">类型</th>
-                      <th className="px-4 py-3 font-semibold">变动</th>
-                      <th className="px-4 py-3 font-semibold">变动前后</th>
-                      <th className="px-4 py-3 font-semibold">操作人</th>
-                      <th className="px-4 py-3 font-semibold">金额 / 备注</th>
-                      <th className="px-4 py-3 text-right font-semibold">
+                      <th className="whitespace-nowrap px-4 py-3 font-semibold">类型</th>
+                      <th className="whitespace-nowrap px-4 py-3 font-semibold">变动</th>
+                      <th className="whitespace-nowrap px-4 py-3 font-semibold">变动前后</th>
+                      <th className="whitespace-nowrap px-4 py-3 font-semibold">操作人</th>
+                      <th className="w-44 whitespace-nowrap px-4 py-3 font-semibold">
+                        金额 / 备注
+                      </th>
+                      <th className="whitespace-nowrap px-4 py-3 text-right font-semibold">
                         操作
                       </th>
                     </tr>
@@ -493,15 +495,15 @@ export function RecordsPanel({
                               {rec.itemCategory}
                             </span>
                           </td>
-                          <td className="px-4 py-3">
+                          <td className="whitespace-nowrap px-4 py-3">
                             <span
-                              className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${meta.badge}`}
+                              className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${meta.badge}`}
                             >
                               {meta.label}
                             </span>
                           </td>
                           <td
-                            className={`px-4 py-3 font-bold tabular-nums ${
+                            className={`whitespace-nowrap px-4 py-3 font-bold tabular-nums ${
                               rec.delta > 0
                                 ? "text-emerald-600"
                                 : "text-rose-600"
@@ -515,18 +517,23 @@ export function RecordsPanel({
                           <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-slate-500">
                             {rec.stockBefore} → {rec.stockAfter}
                           </td>
-                          <td className="px-4 py-3 text-slate-700">
+                          <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-700">
                             {rec.operator}
                           </td>
-                          <td className="px-4 py-3 text-xs text-slate-500">
-                            {rec.cost !== null && (
-                              <span className="mr-1.5 font-semibold text-slate-800">
-                                ¥{rec.cost.toFixed(2)}
-                              </span>
-                            )}
-                            <span>{rec.note || "-"}</span>
+                          <td className="max-w-[180px] px-4 py-3 text-xs text-slate-500">
+                            <div
+                              className="flex items-center gap-1.5"
+                              title={rec.note || undefined}
+                            >
+                              {rec.cost !== null && (
+                                <span className="shrink-0 font-semibold tabular-nums text-slate-800">
+                                  ¥{rec.cost.toFixed(2)}
+                                </span>
+                              )}
+                              <span className="truncate">{rec.note || "-"}</span>
+                            </div>
                           </td>
-                          <td className="px-4 py-3 text-right">
+                          <td className="whitespace-nowrap px-4 py-3 text-right">
                             {rec.revoked ? (
                               <span className="text-xs text-slate-400">
                                 已撤销
@@ -535,7 +542,7 @@ export function RecordsPanel({
                               <button
                                 type="button"
                                 onClick={() => onRequestRevoke(rec)}
-                                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-rose-50 hover:text-rose-600"
+                                className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-rose-50 hover:text-rose-600"
                               >
                                 <RotateCcw className="h-3.5 w-3.5" />
                                 撤销
