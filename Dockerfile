@@ -16,7 +16,8 @@ ENV HOSTNAME=0.0.0.0
 ENV TZ=Asia/Shanghai
 ENV DATABASE_PATH=/app/data/inventory.db
 
-RUN apk add --no-cache tzdata \
+RUN sed -i 's/dl-cdn.alpinelinux.org/mirrors.aliyun.com/g' /etc/apk/repositories \
+  && apk add --no-cache tzdata \
   && ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
   && echo "Asia/Shanghai" > /etc/timezone \
   && mkdir -p /app/data/uploads
