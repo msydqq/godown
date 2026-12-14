@@ -41,6 +41,7 @@ import {
   type StockRecord,
 } from "@/lib/types";
 import {
+  ItemDetailModal,
   ItemFormModal,
   PasswordModal,
   StockActionModal,
@@ -153,6 +154,7 @@ export function AdminDashboard({
   // 弹窗与交互状态
   const [itemModalOpen, setItemModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<Item | null>(null);
+  const [detailItem, setDetailItem] = useState<Item | null>(null);
   const [stockModal, setStockModal] = useState<{
     mode: "IN" | "OUT" | "ADJUST";
     item: Item;
@@ -235,6 +237,7 @@ export function AdminDashboard({
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (
         itemModalOpen ||
+        detailItem ||
         stockModal ||
         pwdOpen ||
         confirmOptions ||
@@ -255,7 +258,7 @@ export function AdminDashboard({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [tab, itemModalOpen, stockModal, pwdOpen, confirmOptions, previewImage]);
+  }, [tab, itemModalOpen, detailItem, stockModal, pwdOpen, confirmOptions, previewImage]);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = { 全部: allItems.length };
@@ -296,7 +299,8 @@ export function AdminDashboard({
         const matchName = item.name.toLowerCase().includes(kw);
         const matchLoc = item.location.toLowerCase().includes(kw);
         const matchCat = item.category.toLowerCase().includes(kw);
-        if (!matchName && !matchLoc && !matchCat) return false;
+        const matchUsage = (item.usage || "").toLowerCase().includes(kw);
+        if (!matchName && !matchLoc && !matchCat && !matchUsage) return false;
       }
       return true;
     });
@@ -660,7 +664,7 @@ export function AdminDashboard({
                     type="text"
                     value={itemSearch}
                     onChange={(e) => setItemSearch(e.target.value)}
-                    placeholder="搜索物品名称、分类或位置…（按 / 快速搜索）"
+                    placeholder="搜索物品名称、分类、位置或用途…（按 / 快速搜索）"
                     className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-10 pr-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15"
                   />
                   {itemSearch && (
@@ -849,9 +853,14 @@ export function AdminDashboard({
                                 }
                               />
                               <div className="min-w-0">
-                                <p className="truncate font-semibold text-slate-900">
+                                <button
+                                  type="button"
+                                  onClick={() => setDetailItem(item)}
+                                  className="block max-w-full cursor-pointer truncate text-left font-semibold text-slate-900 transition hover:text-blue-600 hover:underline"
+                                  title="点击查看物品详细信息"
+                                >
                                   {item.name}
-                                </p>
+                                </button>
                                 <p className="mt-0.5 text-[11px] text-slate-400">
                                   预警线 {item.minStock} {item.unit}
                                 </p>
@@ -969,9 +978,13 @@ export function AdminDashboard({
                             }
                           />
                           <div className="min-w-0">
-                            <h3 className="truncate font-semibold text-slate-900">
+                            <button
+                              type="button"
+                              onClick={() => setDetailItem(item)}
+                              className="block max-w-full cursor-pointer truncate text-left font-semibold text-slate-900 transition hover:text-blue-600 hover:underline"
+                            >
                               {item.name}
-                            </h3>
+                            </button>
                             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                               <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
                                 {item.category}
@@ -1098,9 +1111,14 @@ export function AdminDashboard({
                           />
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                              <h3 className="truncate font-semibold text-slate-900">
+                              <button
+                                type="button"
+                                onClick={() => setDetailItem(item)}
+                                className="cursor-pointer truncate text-left font-semibold text-slate-900 transition hover:text-blue-600 hover:underline"
+                                title="点击查看物品详细信息"
+                              >
                                 {item.name}
-                              </h3>
+                              </button>
                               <StatusBadge item={item} />
                             </div>
                             <p className="mt-1 text-xs text-slate-500">
@@ -1168,6 +1186,17 @@ export function AdminDashboard({
           />
         )}
       </main>
+
+      <ItemDetailModal
+        item={detailItem}
+        onClose={() => setDetailItem(null)}
+        onStockAction={(mode, item) => setStockModal({ mode, item })}
+        onEdit={(item) => {
+          setEditingItem(item);
+          setItemModalOpen(true);
+        }}
+        onPreviewImage={(src, alt) => setPreviewImage({ src, alt })}
+      />
 
       <ItemFormModal
         open={itemModalOpen}

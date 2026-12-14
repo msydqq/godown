@@ -33,6 +33,7 @@ export async function POST(request: Request) {
       stock?: number;
       minStock?: number;
       location?: string;
+      usage?: string;
       imageUrl?: string;
       cost?: number | null;
     };
@@ -87,6 +88,7 @@ export async function POST(request: Request) {
         stock,
         minStock,
         location: body.location?.trim() || "",
+        usage: body.usage?.trim() || "",
         imageUrl,
         cost,
       },

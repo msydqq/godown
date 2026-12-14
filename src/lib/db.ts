@@ -25,6 +25,7 @@ interface ItemRow {
   stock: number;
   min_stock: number;
   location: string;
+  usage: string | null;
   image_url: string | null;
   is_active: number;
   created_at: string;
@@ -79,6 +80,7 @@ function mapItem(row: ItemRow): Item {
     stock: row.stock,
     minStock: row.min_stock,
     location: row.location,
+    usage: row.usage || "",
     imageUrl: row.image_url || "",
     isActive: row.is_active === 1,
     createdAt: row.created_at,
@@ -132,6 +134,7 @@ function initSchema(db: DatabaseSync): void {
       stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
       min_stock INTEGER NOT NULL DEFAULT 5 CHECK (min_stock >= 0),
       location TEXT NOT NULL DEFAULT '',
+      usage TEXT NOT NULL DEFAULT '',
       image_url TEXT NOT NULL DEFAULT '',
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
@@ -157,12 +160,15 @@ function initSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_records_item_id ON records(item_id);
   `);
 
-  // 自动兼容旧版数据库：补齐 image_url 字段
+  // 自动兼容旧版数据库：补齐 image_url 与 usage 字段
   const columns = db.prepare("PRAGMA table_info(items)").all() as Array<{
     name: string;
   }>;
   if (!columns.some((col) => col.name === "image_url")) {
     db.exec("ALTER TABLE items ADD COLUMN image_url TEXT NOT NULL DEFAULT ''");
+  }
+  if (!columns.some((col) => col.name === "usage")) {
+    db.exec("ALTER TABLE items ADD COLUMN usage TEXT NOT NULL DEFAULT ''");
   }
 
   const userCount = db
@@ -390,9 +396,9 @@ export function listItems(filters?: {
     params.push(filters.category);
   }
   if (filters?.search?.trim()) {
-    conditions.push("(name LIKE ? OR location LIKE ?)");
+    conditions.push("(name LIKE ? OR location LIKE ? OR usage LIKE ?)");
     const keyword = `%${filters.search.trim()}%`;
-    params.push(keyword, keyword);
+    params.push(keyword, keyword, keyword);
   }
   if (filters?.lowStockOnly) {
     conditions.push("min_stock > 0 AND stock <= min_stock");
@@ -426,6 +432,7 @@ export function createItem(
     stock: number;
     minStock: number;
     location: string;
+    usage?: string;
     imageUrl?: string;
     cost?: number | null;
   },
@@ -434,8 +441,8 @@ export function createItem(
   return runInTransaction((db) => {
     const res = db
       .prepare(
-        `INSERT INTO items (name, category, unit, stock, min_stock, location, image_url)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO items (name, category, unit, stock, min_stock, location, usage, image_url)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         input.name.trim(),
@@ -444,6 +451,7 @@ export function createItem(
         input.stock,
         input.minStock,
         input.location.trim(),
+        (input.usage || "").trim(),
         (input.imageUrl || "").trim(),
       );
     const id = Number(res.lastInsertRowid);
@@ -468,6 +476,7 @@ export function updateItem(
     unit: string;
     minStock: number;
     location: string;
+    usage?: string;
     imageUrl?: string;
   },
 ): Item | null {
@@ -479,7 +488,7 @@ export function updateItem(
 
   db.prepare(
     `UPDATE items
-     SET name = ?, category = ?, unit = ?, min_stock = ?, location = ?, image_url = ?,
+     SET name = ?, category = ?, unit = ?, min_stock = ?, location = ?, usage = ?, image_url = ?,
          updated_at = datetime('now', 'localtime')
      WHERE id = ?`,
   ).run(
@@ -488,6 +497,7 @@ export function updateItem(
     input.unit.trim() || "个",
     input.minStock,
     input.location.trim(),
+    (input.usage || "").trim(),
     (input.imageUrl || "").trim(),
     id,
   );

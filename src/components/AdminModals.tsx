@@ -4,16 +4,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
+  Clock,
   Eye,
   EyeOff,
+  FileText,
   Loader2,
+  MapPin,
   Minus,
+  PackageMinus,
+  PackagePlus,
+  Pencil,
   Plus,
+  Scale,
+  Tag,
   Trash2,
   Upload,
 } from "lucide-react";
 import { formatBytes, processSquareImage } from "@/lib/image-client";
-import { suggestRestockQty } from "@/lib/stock";
+import { getStockStatus, stockLevelPercent, suggestRestockQty } from "@/lib/stock";
 import { CATEGORIES, type Category, type Item, type StockRecord } from "@/lib/types";
 import { ImageLightbox } from "./ImageLightbox";
 import { ItemThumbnail } from "./ItemThumbnail";
@@ -52,6 +60,7 @@ export function ItemFormModal({
   const [stock, setStock] = useState("10");
   const [minStock, setMinStock] = useState("5");
   const [location, setLocation] = useState("");
+  const [usage, setUsage] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -76,6 +85,7 @@ export function ItemFormModal({
       setStock(String(editingItem.stock));
       setMinStock(String(editingItem.minStock));
       setLocation(editingItem.location);
+      setUsage(editingItem.usage || "");
       setImageUrl(editingItem.imageUrl || "");
       setCost("");
     } else {
@@ -85,6 +95,7 @@ export function ItemFormModal({
       setStock("10");
       setMinStock("5");
       setLocation("");
+      setUsage("");
       setImageUrl("");
       setCost("");
       setTimeout(() => nameInputRef.current?.focus(), 60);
@@ -170,6 +181,7 @@ export function ItemFormModal({
             unit,
             minStock: Number(minStock),
             location,
+            usage,
             imageUrl,
           }
         : {
@@ -179,6 +191,7 @@ export function ItemFormModal({
             stock: Number(stock),
             minStock: Number(minStock),
             location,
+            usage,
             imageUrl,
             cost: cost.trim() ? Number(cost) : null,
           };
@@ -457,6 +470,19 @@ export function ItemFormModal({
                 />
               </div>
             )}
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-600">
+              适用设备 / 用途
+            </label>
+            <textarea
+              rows={2}
+              value={usage}
+              onChange={(e) => setUsage(e.target.value)}
+              placeholder="如：办公接待、会议茶歇、合同归档、打印设备耗材…"
+              className={inputClass}
+            />
           </div>
 
           {error && (
@@ -1076,6 +1102,188 @@ export function PasswordModal({
           </p>
         )}
       </form>
+    </Modal>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* ItemDetailModal（点击主页物料名称查看完整详情与快捷操作）              */
+/* ------------------------------------------------------------------ */
+
+interface ItemDetailModalProps {
+  item: Item | null;
+  onClose: () => void;
+  onStockAction: (mode: "IN" | "OUT" | "ADJUST", item: Item) => void;
+  onEdit: (item: Item) => void;
+  onPreviewImage: (src: string, alt: string) => void;
+}
+
+export function ItemDetailModal({
+  item,
+  onClose,
+  onStockAction,
+  onEdit,
+  onPreviewImage,
+}: ItemDetailModalProps) {
+  if (!item) return null;
+
+  const status = getStockStatus(item);
+  const pct = stockLevelPercent(item);
+  const barColor =
+    status === "out"
+      ? "bg-rose-500"
+      : status === "low"
+        ? "bg-amber-500"
+        : "bg-emerald-500";
+
+  return (
+    <Modal
+      open={!!item}
+      onClose={onClose}
+      size="lg"
+      title={item.name}
+      subtitle={`编号 #${item.id} · ${item.category}${item.location ? ` · ${item.location}` : ""}`}
+      footer={
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onStockAction("IN", item);
+              }}
+              className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+            >
+              <PackagePlus className="h-3.5 w-3.5" />
+              入库
+            </button>
+            <button
+              type="button"
+              disabled={item.stock === 0}
+              onClick={() => {
+                onClose();
+                onStockAction("OUT", item);
+              }}
+              className="inline-flex items-center gap-1 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <PackageMinus className="h-3.5 w-3.5" />
+              出库
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onStockAction("ADJUST", item);
+              }}
+              className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100"
+            >
+              <Scale className="h-3.5 w-3.5" />
+              校准
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onEdit(item);
+              }}
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              编辑资料
+            </button>
+          </div>
+          <button type="button" onClick={onClose} className={btnSecondary}>
+            关闭
+          </button>
+        </div>
+      }
+    >
+      <div className="space-y-4">
+        <div className="flex items-start gap-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+          <ItemThumbnail
+            src={item.imageUrl}
+            alt={item.name}
+            size="lg"
+            onPreview={
+              item.imageUrl ? () => onPreviewImage(item.imageUrl, item.name) : undefined
+            }
+          />
+          <div className="min-w-0 flex-1 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              {status === "out" ? (
+                <span className="inline-flex items-center rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-medium text-rose-700">
+                  已缺货
+                </span>
+              ) : status === "low" ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+                  <AlertTriangle className="h-3 w-3" />
+                  需补货
+                </span>
+              ) : (
+                <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
+                  正常
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-600">
+                <Tag className="h-3 w-3 text-slate-400" />
+                {item.category}
+              </span>
+              {item.location && (
+                <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                  <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                  {item.location}
+                </span>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-2xl font-bold tabular-nums text-slate-900">
+                    {item.stock}
+                  </span>
+                  <span className="text-xs text-slate-500">{item.unit}</span>
+                </div>
+                <span className="text-xs text-slate-500">
+                  最低库存预警：{item.minStock} {item.unit}
+                  {item.minStock === 0 ? "（不预警）" : ""}
+                </span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200/80">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+          <h4 className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+            <FileText className="h-3.5 w-3.5 text-blue-600" />
+            适用设备 / 用途
+          </h4>
+          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-800">
+            {item.usage ? (
+              item.usage
+            ) : (
+              <span className="text-slate-400">暂未填写适用设备或用途，可点击下方「编辑资料」补充。</span>
+            )}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-500">
+          <span className="inline-flex items-center gap-1.5">
+            <Clock className="h-3.5 w-3.5 text-slate-400" />
+            创建时间：{item.createdAt}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Clock className="h-3.5 w-3.5 text-slate-400" />
+            最近更新：{item.updatedAt}
+          </span>
+        </div>
+      </div>
     </Modal>
   );
 }

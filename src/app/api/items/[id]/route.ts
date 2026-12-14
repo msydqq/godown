@@ -26,6 +26,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       unit?: string;
       minStock?: number;
       location?: string;
+      usage?: string;
       imageUrl?: string;
     };
 
@@ -59,6 +60,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       unit: body.unit?.trim() || "个",
       minStock,
       location: body.location?.trim() || "",
+      usage: body.usage?.trim() || "",
       imageUrl,
     });
 
