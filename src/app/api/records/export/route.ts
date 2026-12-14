@@ -50,7 +50,8 @@ export async function GET(request: NextRequest) {
           ? `截至${endDate}`
           : "全部时间";
   const catLabel = category && category !== "全部" ? category : "全部分类";
-  const dateStamp = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const dateStamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
   let content: string;
   let utf8Filename: string;

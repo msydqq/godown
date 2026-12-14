@@ -13,9 +13,13 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
+ENV TZ=Asia/Shanghai
 ENV DATABASE_PATH=/app/data/inventory.db
 
-RUN mkdir -p /app/data/uploads
+RUN apk add --no-cache tzdata \
+  && ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
+  && echo "Asia/Shanghai" > /etc/timezone \
+  && mkdir -p /app/data/uploads
 
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
