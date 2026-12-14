@@ -615,7 +615,11 @@ export function StockActionModal({
 
   const formId = "stock-action-form";
   const willBeLow =
-    item && stockAfter !== null && stockAfter >= 0 && stockAfter <= item.minStock;
+    item &&
+    item.minStock > 0 &&
+    stockAfter !== null &&
+    stockAfter >= 0 &&
+    stockAfter <= item.minStock;
 
   return (
     <Modal
@@ -758,7 +762,7 @@ export function StockActionModal({
                       +{n} {item.unit}
                     </button>
                   ))}
-                  {item.stock <= item.minStock && (
+                  {item.minStock > 0 && item.stock <= item.minStock && (
                     <button
                       type="button"
                       onClick={() => setQuantity(String(suggestRestockQty(item)))}

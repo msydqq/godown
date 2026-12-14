@@ -395,7 +395,7 @@ export function listItems(filters?: {
     params.push(keyword, keyword);
   }
   if (filters?.lowStockOnly) {
-    conditions.push("stock <= min_stock");
+    conditions.push("min_stock > 0 AND stock <= min_stock");
   }
 
   const whereClause =
@@ -594,7 +594,9 @@ export function changeStock(params: {
 
     const item = mapItem(updatedItemRow);
     const triggeredLowStock =
-      stockAfter <= item.minStock && (stockBefore > item.minStock || stockAfter === 0);
+      item.minStock > 0 &&
+      stockAfter <= item.minStock &&
+      (stockBefore > item.minStock || stockAfter === 0);
 
     return {
       ok: true,
@@ -856,8 +858,8 @@ export function getDashboardStats(): DashboardStats {
       `SELECT
         COUNT(*) AS total_items,
         COALESCE(SUM(stock), 0) AS total_units,
-        COALESCE(SUM(CASE WHEN stock <= min_stock THEN 1 ELSE 0 END), 0) AS low_stock_count,
-        COALESCE(SUM(CASE WHEN stock = 0 THEN 1 ELSE 0 END), 0) AS out_of_stock_count
+        COALESCE(SUM(CASE WHEN min_stock > 0 AND stock <= min_stock THEN 1 ELSE 0 END), 0) AS low_stock_count,
+        COALESCE(SUM(CASE WHEN min_stock > 0 AND stock = 0 THEN 1 ELSE 0 END), 0) AS out_of_stock_count
        FROM items
        WHERE is_active = 1`,
     )

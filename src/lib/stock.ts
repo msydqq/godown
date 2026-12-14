@@ -3,6 +3,7 @@ import type { Item } from "./types";
 export type StockStatus = "out" | "low" | "ok";
 
 export function getStockStatus(item: Pick<Item, "stock" | "minStock">): StockStatus {
+  if (item.minStock <= 0) return "ok";
   if (item.stock <= 0) return "out";
   if (item.stock <= item.minStock) return "low";
   return "ok";

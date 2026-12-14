@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   ArrowUpDown,
   Check,
   CheckCircle2,
@@ -55,7 +57,13 @@ import {
 
 type AdminTab = "items" | "restock" | "records";
 type StatusFilter = "all" | "low" | "out";
-type SortMode = "default" | "stock-asc" | "stock-desc" | "updated";
+type SortMode =
+  | "default"
+  | "name-asc"
+  | "name-desc"
+  | "stock-asc"
+  | "stock-desc"
+  | "updated";
 
 interface AdminDashboardProps {
   admin: AdminUser;
@@ -268,7 +276,7 @@ export function AdminDashboard({
 
   const lowStockItems = useMemo(() => {
     return allItems
-      .filter((item) => item.stock <= item.minStock)
+      .filter((item) => item.minStock > 0 && item.stock <= item.minStock)
       .sort((a, b) => {
         if ((a.stock === 0) !== (b.stock === 0)) return a.stock === 0 ? -1 : 1;
         return a.stock - a.minStock - (b.stock - b.minStock);
@@ -281,8 +289,9 @@ export function AdminDashboard({
       if (itemCategory !== "全部" && item.category !== itemCategory) {
         return false;
       }
-      if (statusFilter === "low" && item.stock > item.minStock) return false;
-      if (statusFilter === "out" && item.stock > 0) return false;
+      const status = getStockStatus(item);
+      if (statusFilter === "low" && status === "ok") return false;
+      if (statusFilter === "out" && status !== "out") return false;
       if (kw) {
         const matchName = item.name.toLowerCase().includes(kw);
         const matchLoc = item.location.toLowerCase().includes(kw);
@@ -292,6 +301,16 @@ export function AdminDashboard({
       return true;
     });
 
+    if (sortMode === "name-asc") {
+      return [...filtered].sort((a, b) =>
+        a.name.localeCompare(b.name, "zh-CN", { numeric: true }),
+      );
+    }
+    if (sortMode === "name-desc") {
+      return [...filtered].sort((a, b) =>
+        b.name.localeCompare(a.name, "zh-CN", { numeric: true }),
+      );
+    }
     if (sortMode === "stock-asc") {
       return [...filtered].sort((a, b) => a.stock - b.stock);
     }
@@ -305,6 +324,14 @@ export function AdminDashboard({
     }
     return filtered;
   }, [allItems, itemSearch, itemCategory, statusFilter, sortMode]);
+
+  const toggleNameSort = () => {
+    setSortMode((prev) => (prev === "name-asc" ? "name-desc" : "name-asc"));
+  };
+
+  const toggleStockSort = () => {
+    setSortMode((prev) => (prev === "stock-asc" ? "stock-desc" : "stock-asc"));
+  };
 
   const hasActiveItemFilter =
     itemSearch.trim() !== "" ||
@@ -671,6 +698,8 @@ export function AdminDashboard({
                       aria-label="排序方式"
                     >
                       <option value="default">默认排序</option>
+                      <option value="name-asc">名称 A → Z</option>
+                      <option value="name-desc">名称 Z → A</option>
                       <option value="stock-asc">库存从低到高</option>
                       <option value="stock-desc">库存从高到低</option>
                       <option value="updated">最近更新优先</option>
@@ -754,10 +783,48 @@ export function AdminDashboard({
                   <table className="w-full text-left text-sm">
                     <thead className="border-b-2 border-slate-200 bg-slate-50 text-xs text-slate-500">
                       <tr>
-                        <th className="px-4 py-3.5 font-semibold">物品</th>
+                        <th className="px-4 py-3.5 font-semibold">
+                          <button
+                            type="button"
+                            onClick={toggleNameSort}
+                            className={`inline-flex cursor-pointer items-center gap-1 transition hover:text-slate-800 ${
+                              sortMode === "name-asc" || sortMode === "name-desc"
+                                ? "text-blue-600"
+                                : ""
+                            }`}
+                            title="点击按物品名称排序"
+                          >
+                            <span>物品</span>
+                            {sortMode === "name-asc" ? (
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            ) : sortMode === "name-desc" ? (
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            ) : (
+                              <ArrowUpDown className="h-3.5 w-3.5 text-slate-400" />
+                            )}
+                          </button>
+                        </th>
                         <th className="px-4 py-3.5 font-semibold">分类 / 位置</th>
                         <th className="w-44 px-4 py-3.5 font-semibold">
-                          当前库存
+                          <button
+                            type="button"
+                            onClick={toggleStockSort}
+                            className={`inline-flex cursor-pointer items-center gap-1 transition hover:text-slate-800 ${
+                              sortMode === "stock-asc" || sortMode === "stock-desc"
+                                ? "text-blue-600"
+                                : ""
+                            }`}
+                            title="点击按当前库存排序"
+                          >
+                            <span>当前库存</span>
+                            {sortMode === "stock-asc" ? (
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            ) : sortMode === "stock-desc" ? (
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            ) : (
+                              <ArrowUpDown className="h-3.5 w-3.5 text-slate-400" />
+                            )}
+                          </button>
                         </th>
                         <th className="px-4 py-3.5 font-semibold">状态</th>
                         <th className="px-4 py-3.5 text-right font-semibold">
@@ -1011,7 +1078,6 @@ export function AdminDashboard({
             ) : (
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 {lowStockItems.map((item) => {
-                  const suggested = suggestRestockQty(item);
                   const isOut = item.stock === 0;
                   return (
                     <div
@@ -1057,7 +1123,7 @@ export function AdminDashboard({
                           onClick={() => setStockModal({ mode: "IN", item })}
                           className="shrink-0 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700"
                         >
-                          补货 +{suggested}
+                          补货
                         </button>
                       </div>
 
