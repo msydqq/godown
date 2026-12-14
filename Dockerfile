@@ -13,14 +13,11 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
-ENV TZ=Asia/Shanghai
+# POSIX 时区 CST-8（北京时间 UTC+8），Alpine musl / Node / SQLite 原生支持，无需下载 tzdata
+ENV TZ=CST-8
 ENV DATABASE_PATH=/app/data/inventory.db
 
-RUN sed -i 's/dl-cdn.alpinelinux.org/mirrors.aliyun.com/g' /etc/apk/repositories \
-  && apk add --no-cache tzdata \
-  && ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
-  && echo "Asia/Shanghai" > /etc/timezone \
-  && mkdir -p /app/data/uploads
+RUN mkdir -p /app/data/uploads
 
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static

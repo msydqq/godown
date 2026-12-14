@@ -6,7 +6,7 @@ services:
     ports:
       - "3000:3000"
     environment:
-      TZ: ${TZ:-Asia/Shanghai}
+      TZ: ${TZ:-CST-8}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
       ADMIN_DISPLAY_NAME: ${ADMIN_DISPLAY_NAME:-行政管理员}
