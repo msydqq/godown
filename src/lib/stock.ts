@@ -25,50 +25,73 @@ function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
 
+const beijingDateFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Asia/Shanghai",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+// 用 UTC 的日期字段表示北京时间的日历日期，避免浏览器时区参与日历运算。
+function toBeijingCalendarDate(instant: Date): Date {
+  const parts = beijingDateFormatter.formatToParts(instant);
+  const year = parts.find((part) => part.type === "year")!.value;
+  const month = parts.find((part) => part.type === "month")!.value;
+  const day = parts.find((part) => part.type === "day")!.value;
+  return new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+}
+
 function toDateKey(d: Date): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+}
+
+function offsetCalendarDays(d: Date, days: number): Date {
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + days));
 }
 
 export type DatePreset = "all" | "today" | "7d" | "month" | "lastMonth" | "30d" | "custom";
 
-export function getDatePresetRange(preset: Exclude<DatePreset, "custom">): {
+export function getDatePresetRange(
+  preset: Exclude<DatePreset, "custom">,
+  instant = new Date(),
+): {
   startDate: string;
   endDate: string;
 } {
   if (preset === "all") return { startDate: "", endDate: "" };
-  const now = new Date();
+  const now = toBeijingCalendarDate(instant);
   const today = toDateKey(now);
 
   if (preset === "today") {
     return { startDate: today, endDate: today };
   }
   if (preset === "7d") {
-    const start = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
+    const start = offsetCalendarDays(now, -6);
     return { startDate: toDateKey(start), endDate: today };
   }
   if (preset === "30d") {
-    const start = new Date(now.getTime() - 29 * 24 * 60 * 60 * 1000);
+    const start = offsetCalendarDays(now, -29);
     return { startDate: toDateKey(start), endDate: today };
   }
   if (preset === "month") {
-    const start = new Date(now.getFullYear(), now.getMonth(), 1);
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     return { startDate: toDateKey(start), endDate: today };
   }
   // lastMonth
-  const start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const end = new Date(now.getFullYear(), now.getMonth(), 0);
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+  const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0));
   return { startDate: toDateKey(start), endDate: toDateKey(end) };
 }
 
 /** 把 "YYYY-MM-DD HH:MM:SS" 格式化为“今天 14:03 / 昨天 09:10 / 12-01 08:00 / 2025-12-01” */
-export function formatRecordTime(raw: string): string {
+export function formatRecordTime(raw: string, instant = new Date()): string {
   const [datePart, timePart = ""] = raw.split(" ");
   const hm = timePart.slice(0, 5);
-  const now = new Date();
+  const now = toBeijingCalendarDate(instant);
   const today = toDateKey(now);
-  const yesterday = toDateKey(new Date(now.getTime() - 24 * 60 * 60 * 1000));
+  const yesterday = toDateKey(offsetCalendarDays(now, -1));
   if (datePart === today) return `今天 ${hm}`;
   if (datePart === yesterday) return `昨天 ${hm}`;
-  if (datePart.startsWith(`${now.getFullYear()}-`)) return `${datePart.slice(5)} ${hm}`;
+  if (datePart.startsWith(`${now.getUTCFullYear()}-`)) return `${datePart.slice(5)} ${hm}`;
   return datePart;
 }
